@@ -51,44 +51,53 @@ with st.sidebar:
 # 4. DASHBOARD PRINCIPAL
 try:
     df = get_data()
-    placa_list = df['frota.placa'].unique()
-    placa_sel = st.selectbox("Selecione o Veículo", placa_list)
     
-    view = df[df['frota.placa'] == placa_sel]
-    km_v = view['frota.km_atual'].iloc[0]
-    mot_v = view['frota.motorista'].iloc[0]
+    if df.empty:
+        st.warning("⚠️ O banco de dados está conectado, mas não encontramos nenhum dado cadastrado nas tabelas.")
+    else:
+        # Verifica se as colunas esperadas existem para evitar KeyError
+        colunas_necessarias = ['frota.placa', 'frota.km_atual', 'frota.motorista', 'descricao', 'km_proxima_troca']
+        if all(col in df.columns for col in colunas_necessarias):
+            
+            placa_list = df['frota.placa'].unique()
+            placa_sel = st.selectbox("Selecione o Veículo", placa_list)
+            
+            view = df[df['frota.placa'] == placa_sel]
+            km_v = view['frota.km_atual'].iloc[0]
+            mot_v = view['frota.motorista'].iloc[0]
 
-    col1, col2 = st.columns(2)
-    col1.metric("KM Atual", f"{km_v:,}".replace(",", "."))
-    col2.metric("Motorista", mot_v)
+            col1, col2 = st.columns(2)
+            col1.metric("KM Atual", f"{int(km_v):,}".replace(",", "."))
+            col2.metric("Motorista", mot_v)
 
-    # Lógica de Cores
-    def color_row(row):
-        falta = row['km_proxima_troca'] - km_v
-        if falta < 0: color = '#ff4b4b' # Vermelho
-        elif falta < 1000: color = '#ffeb3b' # Amarelo
-        else: color = '#4caf50' # Verde
-        return [f'background-color: {color}; color: {"black" if falta < 1000 else "white"}'] * len(row)
+            # Lógica de Cores
+            def color_row(row):
+                falta = row['km_proxima_troca'] - km_v
+                if falta < 0: color = '#ff4b4b' # Vermelho
+                elif falta < 1000: color = '#ffeb3b' # Amarelo
+                else: color = '#4caf50' # Verde
+                return [f'background-color: {color}; color: {"black" if falta < 1000 else "white"}'] * len(row)
 
-    st.subheader("Itens de Manutenção")
-    st.dataframe(view[['descricao', 'km_proxima_troca']].style.apply(color_row, axis=1), use_container_width=True)
+            st.subheader("Itens de Manutenção")
+            st.dataframe(view[['descricao', 'km_proxima_troca']].style.apply(color_row, axis=1), use_container_width=True)
 
-    # 5. AÇÕES (WHATSAPP E BAIXA)
-    vencidos = view[view['km_proxima_troca'] - km_v < 0]
-    if not vencidos.empty:
-        txt = f"🚨 *MANUTENÇÃO VENCIDA - {placa_sel}*\n" + "\n".join([f"- {r['descricao']}" for _, r in vencidos.iterrows()])
-        st.link_button("📲 Notificar via WhatsApp", f"https://wa.me/5567999999999?text={urllib.parse.quote(txt)}")
+            # 5. AÇÕES (WHATSAPP E BAIXA)
+            vencidos = view[view['km_proxima_troca'] - km_v < 0]
+            if not vencidos.empty:
+                txt = f"🚨 *MANUTENÇÃO VENCIDA - {placa_sel}*\n" + "\n".join([f"- {r['descricao']}" for _, r in vencidos.iterrows()])
+                st.link_button("📲 Notificar via WhatsApp", f"https://wa.me/5567999999999?text={urllib.parse.quote(txt)}")
 
-    if st.session_state.autenticado:
-        st.divider()
-        st.subheader("🛠️ Dar Baixa em Serviço")
-        item_sel = st.selectbox("Peça trocada:", view['descricao'])
-        km_servico = st.number_input("KM da Troca:", value=int(km_v))
-        if st.button("Confirmar Realização"):
-            # Exemplo de intervalo: 20.000km
-            update_maintenance(placa_sel, item_sel, km_servico + 20000, km_servico)
-            st.success("Dados atualizados!")
-            st.rerun()
+            if st.session_state.autenticado:
+                st.divider()
+                st.subheader("🛠️ Dar Baixa em Serviço")
+                item_sel = st.selectbox("Peça trocada:", view['descricao'])
+                km_servico = st.number_input("KM da Troca:", value=int(km_v))
+                if st.button("Confirmar Realização"):
+                    update_maintenance(placa_sel, item_sel, km_servico + 20000, km_servico)
+                    st.success("Dados atualizados!")
+                    st.rerun()
+        else:
+            st.error(f"Erro de colunas no banco. Colunas encontradas: {list(df.columns)}")
 
 except Exception as e:
-    st.info("Aguardando configuração das chaves do banco de dados no Streamlit Secrets.")
+    st.error(f"Erro de Conexão ou Dados: {e}") # Isso vai nos mostrar o erro real agora
